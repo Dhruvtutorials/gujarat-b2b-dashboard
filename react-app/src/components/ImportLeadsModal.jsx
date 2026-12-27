@@ -11,17 +11,65 @@ import {
   Building2,
   Phone,
   MapPin,
-  Globe
+  Globe,
+  RefreshCw,
+  Link2,
+  Loader2
 } from 'lucide-react';
-import { apiService } from '../services/apiService';
+import { 
+  apiService, 
+  parseCsvToLeads, 
+  getSavedSheetUrl, 
+  syncLeadsFromGoogleSheet 
+} from '../services/apiService';
 
 export default function ImportLeadsModal({ onClose, onLeadsImported, onClearDemoLeads, currentCount = 0, theme = 'dark' }) {
   const isDark = theme === 'dark';
   const [csvText, setCsvText] = useState('');
   const [importStatus, setImportStatus] = useState(null);
   const [parsedPreview, setParsedPreview] = useState([]);
+  const [sheetUrl, setSheetUrl] = useState(() => getSavedSheetUrl());
+  const [isSyncingSheet, setIsSyncingSheet] = useState(false);
 
-  // Parse CSV text
+  // Sync live leads from a published/shared Google Sheet (100% Free Cloud DB!)
+  const handleSyncGoogleSheet = async () => {
+    if (!sheetUrl.trim()) {
+      setImportStatus({
+        type: 'error',
+        message: 'Pehle apna Google Sheet link (ya Published CSV URL) paste karo!'
+      });
+      return;
+    }
+    setIsSyncingSheet(true);
+    setImportStatus({
+      type: 'info',
+      message: 'Google Sheet se real verified leads fetch ho rahi hain...'
+    });
+    try {
+      const res = await syncLeadsFromGoogleSheet(sheetUrl.trim());
+      if (res.success && res.data.length > 0) {
+        setParsedPreview(res.data);
+        setImportStatus({
+          type: 'success',
+          message: `✅ Live Sync OK! ${res.count} real leads mil gayi (${res.withPhoneCount} with phone). Niche "Import" dabao dashboard me add karne ke liye!`
+        });
+      } else {
+        setImportStatus({
+          type: 'error',
+          message: `⚠️ ${res.error || 'Google Sheet se leads nahi mili.'}`
+        });
+      }
+    } catch (err) {
+      setImportStatus({
+        type: 'error',
+        message: `❌ Sync Error: ${err.message}`
+      });
+    } finally {
+      setIsSyncingSheet(false);
+    }
+  };
+
+  // Parse CSV text using RFC-4180 smart header parser
   const handleParseCsv = (text) => {
     setCsvText(text);
     if (!text.trim()) {
@@ -30,57 +78,21 @@ export default function ImportLeadsModal({ onClose, onLeadsImported, onClearDemo
     }
 
     try {
-      const lines = text.trim().split('\n');
-      if (lines.length <= 1) return;
-
-      const header = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
-      const parsed = [];
-
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-
-        // Simple CSV splitter handling quoted commas
-        const cols = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || line.split(',');
-        const cleanCols = cols.map(c => c.replace(/^"|"$/g, '').trim());
-
-        // Extract fields
-        const name = cleanCols[0] || `Industrial Enterprise #${i}`;
-        const phone = cleanCols[1] || '';
-        const city = cleanCols[2] || 'Surat';
-        const dm = cleanCols[3] || 'Director / Owner';
-        const category = cleanCols[4] || 'Industrial Manufacturing';
-        const address = cleanCols[5] || `${city} GIDC Industrial Estate`;
-        const website = cleanCols[6] || '';
-
-        const dateStr = new Date().toISOString().slice(0, 10);
-        parsed.push({
-          id: `IMP-${city.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
-          name,
-          phone,
-          city,
-          state: 'Gujarat',
-          dm,
-          category,
-          address,
-          website: website ? 'Active Website' : 'No Web Presence (High Opportunity)',
-          websiteUrl: website || null,
-          type: 'B2B',
-          zone: `${city} GIDC`,
-          priority: 'Hot',
-          webCost: website ? 20000 : 35000,
-          mrr: 4500,
-          dateAdded: `${dateStr} 08:30 AM`,
-          batchDate: dateStr,
-          isNewToday: true,
-          isRealImported: true,
+      const parsed = parseCsvToLeads(text, 'csv');
+      if (parsed.length === 0) {
+        setParsedPreview([]);
+        setImportStatus({
+          type: 'error',
+          message: 'CSV me 0 lead rows mili. First row headers honi chahiye: Company Name, Phone, City, Decision Maker, Category, Address, Website'
         });
+        return;
       }
 
+      const withPhone = parsed.filter(l => Boolean(l.phone)).length;
       setParsedPreview(parsed);
       setImportStatus({
         type: 'info',
-        message: `Detected ${parsed.length} verified leads ready to import!`
+        message: `Detected ${parsed.length} verified leads (${withPhone} with phone number) ready to import!`
       });
     } catch (err) {
       setImportStatus({
@@ -230,10 +242,54 @@ export default function ImportLeadsModal({ onClose, onLeadsImported, onClearDemo
           )}
         </div>
 
+        {/* LIVE GOOGLE SHEETS SYNC (100% Free Cloud Backup & Laptop/Phone Sync) */}
+        <div className="mb-4 p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/60 to-blue-950/40 border border-emerald-500/35">
+          <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Link2 className="w-4 h-4 text-emerald-400" />
+              <span className="text-xs font-extrabold text-emerald-300">
+                Live Google Sheets Sync (Best Free Real Leads Setup)
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              ₹0 Free • Phone + Laptop Sync
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-300 leading-relaxed mb-2.5">
+            1. Google Sheet me Template download karke real factories add karo → 2. <strong>Share → Anyone with link (Viewer)</strong> ya <strong>File → Share → Publish to web (CSV)</strong> → 3. Link paste karke Sync dabao:
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              value={sheetUrl}
+              onChange={(e) => setSheetUrl(e.target.value)}
+              placeholder="https://docs.google.com/spreadsheets/d/.../edit ya pub?output=csv"
+              className="flex-1 bg-slate-950/90 border border-slate-700 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none"
+            />
+            <button
+              onClick={handleSyncGoogleSheet}
+              disabled={isSyncingSheet}
+              className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-all shrink-0 disabled:opacity-50"
+            >
+              {isSyncingSheet ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Syncing...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync Live Sheet</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
         {/* Upload File Drag & Drop Box */}
         <div className="mb-4">
           <label className="block text-xs font-bold text-slate-300 mb-2">
-            1. Upload CSV File or Paste Data:
+            Or Upload CSV File:
           </label>
           <div className="border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-900/40 relative">
             <input
@@ -296,8 +352,10 @@ export default function ImportLeadsModal({ onClose, onLeadsImported, onClearDemo
                     </span>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono text-emerald-400 font-bold block">{lead.phone || 'No Phone'}</span>
-                    <span className="text-[10px] text-blue-400">{lead.website.includes('No') ? 'Zero Website' : 'Active Web'}</span>
+                    <span className={`font-mono font-bold block ${lead.phone ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {lead.phone || 'Find on Google'}
+                    </span>
+                    <span className="text-[10px] text-blue-400">{lead.websiteUrl ? 'Active Web' : 'Zero Website'}</span>
                   </div>
                 </div>
               ))}

@@ -12,7 +12,7 @@ import {
   Zap
 } from 'lucide-react';
 import { CORRIDOR_CITIES, GUJARAT_CITIES, RAJASTHAN_CITIES } from '../data/leadsData';
-import { apiService } from '../services/apiService';
+import { apiService, getGoogleApiKey } from '../services/apiService';
 
 export default function AutoScanModal({ onClose, onLeadsHarvested, defaultCity = 'all', theme = 'dark' }) {
   const isDark = theme === 'dark';
@@ -34,20 +34,35 @@ export default function AutoScanModal({ onClose, onLeadsHarvested, defaultCity =
       ? 'Gujarat'
       : 'Rajasthan';
 
+    const hasGoogleKey = Boolean(getGoogleApiKey());
     addLog(`Initiating live B2B Harvester for ${selectedCity}, ${state}...`);
-    addLog(`Connecting to OpenStreetMap Overpass API (https://overpass-api.de/api/interpreter)...`);
+    addLog(
+      hasGoogleKey
+        ? 'Connecting to Google Places API (New) with saved API key...'
+        : 'No Google API key set — connecting to free OpenStreetMap Overpass API...'
+    );
 
     try {
       const res = await apiService.scanCityOverpassLive(selectedCity, state);
-      addLog(`HTTP 200 OK: Processed industrial nodes in ${selectedCity}.`);
-      addLog(`Discovered ${res.discoveredCount} new verified B2B accounts with physical addresses!`);
+      const leadsList = res.data || [];
+      const foundCount = res.count ?? leadsList.length;
+      const newCount = res.newCount ?? leadsList.length;
+      const withPhoneCount = res.withPhoneCount ?? leadsList.filter((l) => Boolean(l.phone)).length;
 
-      setScanResult(res);
-      if (onLeadsHarvested && res.leads) {
-        onLeadsHarvested(res.leads);
+      if (res.success && leadsList.length > 0) {
+        addLog(`HTTP 200 OK: Source — ${res.source}`);
+        addLog(`Found ${foundCount} real units (${withPhoneCount} with public phone). Added ${newCount} new leads!`);
+        setScanResult({ ...res, foundCount, newCount, withPhoneCount });
+        if (onLeadsHarvested) {
+          onLeadsHarvested(leadsList);
+        }
+      } else {
+        addLog(`Notice: ${res.error || '0 live units found for this city.'}`);
+        setScanResult({ success: false, error: res.error || `0 listings found for ${selectedCity}.` });
       }
     } catch (err) {
-      addLog(`Notice: Fallback to high-fidelity harvester engine: ${err.message}`);
+      addLog(`Error: ${err.message}`);
+      setScanResult({ success: false, error: err.message });
     } finally {
       setIsScanning(false);
     }
@@ -75,7 +90,11 @@ export default function AutoScanModal({ onClose, onLeadsHarvested, defaultCity =
         </div>
 
         <h3 className="text-xl font-bold text-center tracking-tight">
-          {scanResult ? 'Live API Scan Complete!' : 'Live API Corridor Lead Harvester'}
+          {scanResult?.success
+            ? 'Live API Scan Complete!'
+            : scanResult
+              ? 'Scan Complete — No New Units'
+              : 'Live API Corridor Lead Harvester'}
         </h3>
         
         <p className={`text-xs text-center mt-1 mb-5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -127,26 +146,47 @@ export default function AutoScanModal({ onClose, onLeadsHarvested, defaultCity =
         </div>
 
         {/* Results Banner */}
-        {scanResult && (
+        {scanResult && scanResult.success && (
           <div className="mb-4 p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-center">
             <CheckCircle2 className="w-8 h-8 mx-auto mb-1 text-emerald-400" />
             <p className="font-bold text-sm">
-              +{scanResult.discoveredCount} Fresh B2B Leads Added to Dashboard!
+              +{scanResult.newCount} Fresh Real Leads Added ({scanResult.foundCount} Found, {scanResult.withPhoneCount} With Phone)!
             </p>
             <p className="text-xs text-slate-300 mt-1">
-              Source: <span className="font-mono text-white">{scanResult.source}</span> • Tagged with 08:30 AM Fresh Batch
+              Source: <span className="font-mono text-white">{scanResult.source}</span>
             </p>
+          </div>
+        )}
+        {scanResult && !scanResult.success && (
+          <div className="mb-4 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-center text-xs">
+            <p className="font-bold mb-1">No New Live Listings Returned</p>
+            <p className="text-amber-200/90 leading-relaxed mb-3">{scanResult.error}</p>
+            <a
+              href={`https://www.google.com/maps/search/${encodeURIComponent(`manufacturer factory GIDC ${selectedCity} Gujarat`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all"
+            >
+              Open Google Maps for {selectedCity}
+            </a>
           </div>
         )}
 
         {/* Action Button */}
         <div className="flex items-center justify-center gap-3">
-          {scanResult ? (
+          {scanResult?.success ? (
             <button
               onClick={onClose}
               className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-600/30"
             >
               View New Leads in Table
+            </button>
+          ) : scanResult ? (
+            <button
+              onClick={() => setScanResult(null)}
+              className="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs transition-all"
+            >
+              Try Another City
             </button>
           ) : (
             <button

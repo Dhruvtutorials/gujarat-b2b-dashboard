@@ -24,7 +24,7 @@ import RoiCalculatorModal from './components/RoiCalculatorModal';
 import FollowUpDripModal from './components/FollowUpDripModal';
 import ObjectionHandlerModal from './components/ObjectionHandlerModal';
 import ClientContractModal from './components/ClientContractModal';
-import { apiService } from './services/apiService';
+import { apiService, STORAGE_KEY, mergeUniqueLeads } from './services/apiService';
 import { Sparkles, Flame, Globe2, Building2, Clock, Table as TableIcon, BarChart3, Plus, Activity } from 'lucide-react';
 
 export default function App() {
@@ -61,16 +61,16 @@ export default function App() {
   // Persistent Leads Database State loaded from apiService / localStorage
   const [allLeads, setAllLeads] = useState(() => {
     try {
-      const raw = localStorage.getItem('corridor_leads_database_v7_real_verified');
+      const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
     } catch {}
     // Initial load of 100% Real Verified Leads
-    localStorage.setItem('corridor_leads_database_v7_real_verified', JSON.stringify(CORRIDOR_LEADS));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(CORRIDOR_LEADS));
     localStorage.removeItem('corridor_leads_database_v6_clean_web');
     localStorage.removeItem('corridor_leads_database_v5_redesign');
     localStorage.removeItem('corridor_leads_database_v4_gujarat');
@@ -103,8 +103,12 @@ export default function App() {
   const handleCreateLead = async (leadData) => {
     const res = await apiService.createLead(leadData);
     if (res.success && res.data) {
-      setAllLeads((prev) => [res.data, ...prev]);
-      handleSelectCity(res.data.city);
+      setAllLeads((prev) => {
+        const updated = [res.data, ...prev];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        return updated;
+      });
+      setSelectedCity(res.data.city);
     }
   };
 
@@ -116,7 +120,7 @@ export default function App() {
   const handleSaveLead = (updatedLead) => {
     setAllLeads((prev) => {
       const updated = prev.map((l) => (l.id === updatedLead.id ? updatedLead : l));
-      localStorage.setItem('corridor_leads_database_v7_real_verified', JSON.stringify(updated));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       return updated;
     });
   };
@@ -124,20 +128,21 @@ export default function App() {
   const handleLeadsHarvested = (newLeads) => {
     if (newLeads && newLeads.length > 0) {
       setAllLeads((prev) => {
-        const existingIds = new Set(prev.map((l) => l.id));
-        const filteredNew = newLeads.filter((l) => !existingIds.has(l.id));
-        const combined = [...filteredNew, ...prev];
-        localStorage.setItem('corridor_leads_database_v7_real_verified', JSON.stringify(combined));
-        return combined;
+        const { merged } = mergeUniqueLeads(prev, newLeads);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        return merged;
       });
-      handleSelectCity(newLeads[0].city);
+      if (newLeads[0]?.city) {
+        setSelectedCity(newLeads[0].city);
+      }
+      setActiveMainTab('table');
     }
   };
 
   const handleResetDatabase = () => {
     apiService.resetToDefault();
     setAllLeads(CORRIDOR_LEADS);
-    localStorage.setItem('corridor_leads_database_v7_real_verified', JSON.stringify(CORRIDOR_LEADS));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(CORRIDOR_LEADS));
     setIsApiStatusOpen(false);
   };
 
@@ -145,7 +150,7 @@ export default function App() {
     // Keep only real imported or google verified leads
     const realLeads = allLeads.filter(l => l.googleVerified || l.isRealImported);
     setAllLeads(realLeads);
-    localStorage.setItem('corridor_leads_database_v7_real_verified', JSON.stringify(realLeads));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(realLeads));
     localStorage.removeItem('corridor_leads_database_v6_clean_web');
     localStorage.removeItem('corridor_leads_database_v5_redesign');
     localStorage.removeItem('corridor_leads_database_v4_gujarat');
@@ -277,52 +282,57 @@ export default function App() {
     window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
   };
 
-  // Export to CSV
+  // Export to CSV (Blob-safe & round-trip compatible with Import / Google Sheets)
   const handleExportCsv = () => {
+    const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const headers = [
-      'ID',
       'Company Name',
-      'Business Type',
-      'Category / Sector',
+      'Phone',
       'City',
-      'Zone',
-      'Physical Factory/Office Address',
       'Decision Maker',
-      'Phone Number',
-      'Web Presence',
-      'Lead Stage',
+      'Category',
+      'Address',
+      'Website URL',
+      'CRM Status',
+      'Notes',
       'Priority',
-      'Estimated Web Dev Fee (INR)',
-      'Estimated Monthly MRR (INR)',
+      'Web Dev Fee (INR)',
+      'Monthly MRR (INR)',
+      'Google Verified',
+      'Google Maps URL',
+      'ID',
       'Batch Timestamp'
     ];
 
     const rows = filteredLeads.map((l) => [
-      `"${l.id}"`,
-      `"${l.name.replace(/"/g, '""')}"`,
-      `"${l.type}"`,
-      `"${l.category}"`,
-      `"${l.city}"`,
-      `"${l.zone}"`,
-      `"${l.address.replace(/"/g, '""')}"`,
-      `"${l.dm}"`,
-      `"${l.phone}"`,
-      `"${l.website}"`,
-      `"${l.stage}"`,
-      `"${l.priority}"`,
-      l.webCost,
-      l.mrr,
-      `"${l.dateAdded}"`
+      csvEscape(l.name),
+      csvEscape(l.phone),
+      csvEscape(l.city),
+      csvEscape(l.dm),
+      csvEscape(l.category),
+      csvEscape(l.address),
+      csvEscape(l.websiteUrl || ''),
+      csvEscape(l.status || l.stage || 'New Lead'),
+      csvEscape(l.notes || ''),
+      csvEscape(l.priority),
+      l.webCost ?? 0,
+      l.mrr ?? 0,
+      csvEscape(l.googleVerified ? 'Yes' : 'No'),
+      csvEscape(l.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${l.name} ${l.address || l.city}`)}`),
+      csvEscape(l.id),
+      csvEscape(l.dateAdded)
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvString = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `Gujarat_Corridor_Leads_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const isDark = theme === 'dark';

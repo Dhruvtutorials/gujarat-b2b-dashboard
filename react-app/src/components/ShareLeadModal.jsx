@@ -57,7 +57,7 @@ export default function ShareLeadModal({ lead, onClose, theme = 'dark' }) {
 🗺️ *Google Maps:* ${mapsUrl}
 
 👤 *Decision Maker:* ${lead.dm || 'Managing Director / Owner'}
-📞 *Contact Phone:* ${lead.phone || 'To be verified'}
+📞 *Contact Phone:* ${lead.phone || 'Not listed (verify on Google Maps)'}
 🌐 *Web Presence:* ${webDisplay}
 
 💼 *Opportunity Value:* ${feeText}

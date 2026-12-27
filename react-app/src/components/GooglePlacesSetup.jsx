@@ -140,13 +140,17 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
     setFetchProgress('');
 
     if (result.success) {
-      setFetchedLeads(result.leads || []);
+      const leadsList = result.data || [];
+      const totalFound = result.count ?? leadsList.length;
+      const newAdded = result.newCount ?? leadsList.length;
+      const withPhone = result.withPhoneCount ?? leadsList.filter(l => Boolean(l.phone)).length;
+      setFetchedLeads(leadsList);
       setFetchResult({
         success: true,
-        message: `✅ Found ${result.totalFound} real businesses in ${selectedCity}! ${result.newAdded} new leads added to your dashboard.`
+        message: `✅ Found ${totalFound} real businesses in ${selectedCity} (${withPhone} with phone listed)! ${newAdded} new leads added to your dashboard.`
       });
-      if (onLeadsHarvested && result.leads?.length > 0) {
-        onLeadsHarvested(result.leads);
+      if (onLeadsHarvested && leadsList.length > 0) {
+        onLeadsHarvested(leadsList);
       }
     } else {
       setFetchResult({
@@ -159,22 +163,26 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
   const handleFreeLiveScan = async () => {
     setIsFreeScanning(true);
     setFetchResult(null);
+    setFetchedLeads([]);
     setFetchProgress(`🌍 Running free open-source scan for industrial units in ${selectedCity}...`);
     try {
-      const res = await apiService.scanCityOverpassLive(selectedCity);
-      if (res.success && res.leads && res.leads.length > 0) {
-        setFetchedLeads(res.leads);
+      const res = await apiService.scanCityOverpassLive(selectedCity, selectedState);
+      const leadsList = res.data || [];
+      if (res.success && leadsList.length > 0) {
+        const newAdded = res.newCount ?? leadsList.length;
+        const withPhone = res.withPhoneCount ?? leadsList.filter(l => Boolean(l.phone)).length;
+        setFetchedLeads(leadsList);
         setFetchResult({
           success: true,
-          message: `✅ Found ${res.leads.length} real industrial units in ${selectedCity}! Leads added to your dashboard.`
+          message: `✅ Found ${leadsList.length} real industrial units in ${selectedCity} (${withPhone} with public phone)! ${newAdded} new added to dashboard.`
         });
         if (onLeadsHarvested) {
-          onLeadsHarvested(res.leads);
+          onLeadsHarvested(leadsList);
         }
       } else {
         setFetchResult({
           success: false,
-          message: `❌ ${res.error || 'No units found. Try another city or use Google Maps search below.'}`
+          message: `⚠️ ${res.error || 'No units found. Try Google Maps / IndiaMART / Justdial search below or import via CSV / Google Sheets.'}`
         });
       }
     } catch (err) {
@@ -330,7 +338,7 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
         {/* Real Lead Fetch Section */}
         <div className={`rounded-2xl p-4 mb-4 border ${
           isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-50 border-slate-200'
-        } ${!savedKey ? 'opacity-60 pointer-events-none' : ''}`}>
+        }`}>
           <div className="flex items-center gap-2 mb-3">
             <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${
               savedKey ? 'bg-blue-600 text-white' : 'bg-slate-700 text-slate-400'
@@ -455,7 +463,7 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
               className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/30 transition-all text-center"
             >
               <Globe2 className="w-3.5 h-3.5" />
-              <span>Open Google Maps for {selectedCity}</span>
+              <span>Google Maps: {selectedCity}</span>
               <ExternalLink className="w-3 h-3 opacity-70" />
             </a>
 
@@ -468,16 +476,38 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
               {isFreeScanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Building2 className="w-3.5 h-3.5" />}
               <span>{isFreeScanning ? 'Scanning...' : `Free Industrial Scan (${selectedCity})`}</span>
             </button>
+
+            {/* Free IndiaMART Directory Search */}
+            <a
+              href={`https://dir.indiamart.com/search.mp?ss=${encodeURIComponent((customKeyword.trim() || CITY_KEYWORDS[selectedCity] || 'manufacturer') + ' ' + selectedCity)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all text-center"
+            >
+              <span>IndiaMART: {selectedCity}</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </a>
+
+            {/* Free Justdial Search */}
+            <a
+              href={`https://www.justdial.com/${encodeURIComponent(selectedCity)}/${encodeURIComponent((customKeyword.trim() || CITY_KEYWORDS[selectedCity] || 'manufacturers').replace(/\s+/g, '-'))}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all text-center"
+            >
+              <span>Justdial: {selectedCity}</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </a>
           </div>
 
           {onOpenImport && (
-            <div className="mt-2.5 pt-2.5 border-t border-slate-800/60 flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">Excel / Directory file hai?</span>
+            <div className="mt-2.5 pt-2.5 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-400">Best Free Real-Time Setup:</span>
               <button
                 onClick={onOpenImport}
                 className="text-xs text-emerald-400 hover:underline font-bold flex items-center gap-1"
               >
-                <span>📥 Direct Excel / CSV File Import Karein ➔</span>
+                <span>📥 Google Sheets Live Sync / CSV Import ➔</span>
               </button>
             </div>
           )}
@@ -490,11 +520,15 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
           }`}>
             <h4 className={`text-sm font-black mb-3 flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Real Businesses Found ({fetchedLeads.length}) — Google Verified ✅
+              Real Businesses Found ({fetchedLeads.length})
             </h4>
 
             <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {fetchedLeads.map((lead, idx) => (
+              {fetchedLeads.map((lead) => {
+                const mapsHref = lead.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lead.name} ${lead.address || lead.city}`)}`;
+                const ratingVal = lead.googleRating ?? lead.rating ?? 0;
+                const reviewsVal = lead.googleReviewCount ?? lead.reviews ?? 0;
+                return (
                 <div
                   key={lead.id}
                   className={`rounded-xl p-3 border text-xs ${
@@ -508,15 +542,21 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
                           {lead.name}
                         </span>
                         <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                          lead.priority === 'Hot' 
+                          lead.priority === 'Hot' || lead.priority === 'Ultra Hot'
                             ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
                             : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                         }`}>
                           {lead.priority}
                         </span>
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                          🟢 Google Verified
-                        </span>
+                        {lead.googleVerified ? (
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            🟢 Google Verified
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            🌍 OpenStreetMap Live
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-start gap-1 mt-1">
@@ -527,28 +567,34 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
                       </div>
 
                       <div className="flex items-center gap-3 mt-1 flex-wrap">
-                        {lead.phone && lead.phone !== 'To be verified' && (
-                          <a href={`tel:${lead.phone}`} className="flex items-center gap-1 text-blue-400 hover:underline">
+                        {lead.phone ? (
+                          <a href={`tel:${lead.phone}`} className="flex items-center gap-1 text-emerald-400 hover:underline">
                             <Phone className="w-3 h-3" />
-                            <span className="font-mono">{lead.phone}</span>
+                            <span className="font-mono font-bold">{lead.phone}</span>
                           </a>
-                        )}
-                        {lead.phone === 'To be verified' && (
-                          <span className="text-slate-500 text-[10px]">📞 Phone not listed on Google</span>
+                        ) : (
+                          <a
+                            href={`https://www.google.com/search?q=${encodeURIComponent(`${lead.name} ${lead.city} phone number`)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-amber-400 hover:underline text-[10px] font-bold"
+                          >
+                            🔍 Find Phone on Google
+                          </a>
                         )}
                         <span className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                           {lead.city}, {lead.state}
                         </span>
-                        {lead.rating > 0 && (
+                        {ratingVal > 0 && (
                           <span className="text-amber-400 text-[10px] font-bold">
-                            ⭐ {lead.rating} ({lead.reviews} reviews)
+                            ⭐ {ratingVal} ({reviewsVal} reviews)
                           </span>
                         )}
                       </div>
                     </div>
 
                     <a
-                      href={lead.googleMapsUrl}
+                      href={mapsHref}
                       target="_blank"
                       rel="noreferrer"
                       className="shrink-0 flex items-center justify-center w-8 h-8 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30 hover:bg-blue-600/40"
@@ -557,7 +603,8 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
                     </a>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -568,9 +615,7 @@ export default function GooglePlacesSetup({ onLeadsHarvested, onClose, onOpenImp
         }`}>
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
-            <strong>Note:</strong> Google Places mein kuch businesses apna phone number publicly list nahi karte. 
-            "To be verified" wali leads ke liye aap Google Maps pe directly search karke contact lena.
-            Saari addresses aur business names 100% real hain.
+            <strong>Note:</strong> Jin businesses ka phone number publicly listed nahi hota, unke liye fake number nahi dala jata — wahan direct <strong>"Find Phone on Google"</strong> button milta hai taki wrong number na lage.
           </div>
         </div>
 

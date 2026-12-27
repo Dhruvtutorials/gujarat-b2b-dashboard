@@ -1,11 +1,12 @@
 import { CORRIDOR_LEADS } from '../data/leadsData';
 
 // ============================================================
-// Google Places API Key Storage
+// Google Places API Key & Unified Storage Configuration
 // ============================================================
 const GOOGLE_PLACES_API_KEY_STORAGE = 'corridor_google_places_api_key';
+const GOOGLE_SHEET_URL_STORAGE = 'corridor_google_sheet_sync_url';
 const DEFAULT_GOOGLE_KEY = '';
-const STORAGE_KEY = 'corridor_leads_database_v4_gujarat';
+export const STORAGE_KEY = 'corridor_leads_database_v7_real_verified';
 const API_BASE_URL = 'http://localhost:5000/api';
 
 // City GPS Coordinates for Google Places Search
@@ -32,8 +33,29 @@ const CITY_COORDS = {
 };
 
 // ============================================================
-// Storage Helpers
+// Storage & Deduplication Helpers
 // ============================================================
+function normalizeLeadKey(name = '', city = '') {
+  return `${String(name).toLowerCase().replace(/[^a-z0-9]/g, '')}__${String(city).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+}
+
+function normalizeUrl(raw = '') {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.includes('.')) return `https://${trimmed}`;
+  return null;
+}
+
+function cleanPhoneValue(raw = '') {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val.toLowerCase().includes('to be verified') || val.toLowerCase() === 'n/a' || val.toLowerCase() === 'na') {
+    return '';
+  }
+  return val;
+}
+
 function getStoredLeads() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -42,13 +64,11 @@ function getStoredLeads() {
       return CORRIDOR_LEADS;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length < CORRIDOR_LEADS.length) {
-      const existingIds = new Set((parsed || []).map(l => l.id));
-      const missing = CORRIDOR_LEADS.filter(l => !existingIds.has(l.id));
-      const merged = [...(parsed || []), ...missing];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-      return merged;
+    if (!Array.isArray(parsed)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(CORRIDOR_LEADS));
+      return CORRIDOR_LEADS;
     }
+    // Respect intentional deletions / Clear Sample Demo Leads (never silently re-add deleted seed leads)
     return parsed;
   } catch (e) {
     return CORRIDOR_LEADS;
@@ -61,6 +81,221 @@ function saveStoredLeads(leads) {
   } catch (e) {
     console.error('Failed to save leads:', e);
   }
+}
+
+export function mergeUniqueLeads(existing = [], incoming = []) {
+  const existingIds = new Set(existing.map(l => l.id));
+  const existingKeys = new Set(existing.map(l => normalizeLeadKey(l.name, l.city)));
+  const trulyNew = [];
+
+  for (const lead of incoming) {
+    const key = normalizeLeadKey(lead.name, lead.city);
+    if (existingIds.has(lead.id) || (key !== '__' && existingKeys.has(key))) {
+      continue;
+    }
+    existingIds.add(lead.id);
+    if (key !== '__') existingKeys.add(key);
+    trulyNew.push(lead);
+  }
+
+  return { trulyNew, merged: [...trulyNew, ...existing] };
+}
+
+// ============================================================
+// Google Sheets Live CSV Sync Helpers (100% Free Cloud Backup)
+// ============================================================
+export function getSavedSheetUrl() {
+  return localStorage.getItem(GOOGLE_SHEET_URL_STORAGE) || '';
+}
+
+export function saveSheetUrl(url) {
+  localStorage.setItem(GOOGLE_SHEET_URL_STORAGE, String(url || '').trim());
+}
+
+export function buildGoogleSheetCsvUrls(rawUrl = '') {
+  const url = String(rawUrl || '').trim();
+  if (!url) return [];
+  // Already a published CSV or direct CSV export
+  if (url.includes('output=csv') || url.includes('format=csv') || url.includes('tqx=out:csv')) {
+    return [url];
+  }
+  const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (match) {
+    const sheetId = match[1];
+    const gidMatch = url.match(/[?&#]gid=(\d+)/);
+    const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
+    return [
+      `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv${gidParam}`,
+      `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gidParam}`,
+    ];
+  }
+  return [url];
+}
+
+// Proper RFC-4180 CSV line parser (handles quoted commas, spaces & empty columns)
+export function parseCsvLine(line = '') {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+export function parseCsvToLeads(text = '', sourceLabel = 'csv') {
+  const normalizedText = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!normalizedText) return [];
+
+  const lines = normalizedText.split('\n').filter(l => l.trim().length > 0);
+  if (lines.length <= 1) return [];
+
+  const rawHeaders = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+
+  const findIdx = (patterns, fallbackIdx = -1) => {
+    const found = rawHeaders.findIndex(h => patterns.some(p => h === p || h.includes(p)));
+    return found !== -1 ? found : fallbackIdx;
+  };
+
+  // Smart header matching works for our template, exported backup CSV, Google Sheets & Google Maps scrapers
+  const nameIdx = findIdx(['companyname', 'company', 'businessname', 'business', 'title', 'name'], 0);
+  const phoneIdx = findIdx(['phonenumber', 'phone', 'mobile', 'contactnumber', 'whatsapp', 'tel'], 1);
+  const cityIdx = findIdx(['city', 'hub', 'town', 'district'], 2);
+  const dmIdx = findIdx(['decisionmaker', 'contactperson', 'owner', 'director', 'dm', 'contact'], 3);
+  const catIdx = findIdx(['category', 'sector', 'industry', 'type', 'niche'], 4);
+  const addrIdx = findIdx(['physicalfactory', 'address', 'location', 'gidc'], 5);
+  const webUrlIdx = findIdx(['websiteurl', 'website', 'weburl', 'url', 'site', 'domain'], 6);
+  const statusIdx = findIdx(['crmstatus', 'status', 'stage'], -1);
+  const notesIdx = findIdx(['notes', 'remark', 'comment'], -1);
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const parsed = [];
+  const seenKeys = new Set();
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCsvLine(lines[i]);
+    const name = (nameIdx >= 0 ? cols[nameIdx] : '')?.trim();
+    if (!name || name.toLowerCase() === 'company name') continue;
+
+    const phone = cleanPhoneValue(phoneIdx >= 0 ? cols[phoneIdx] : '');
+    const city = (cityIdx >= 0 ? cols[cityIdx] : '')?.trim() || 'Surat';
+    const key = normalizeLeadKey(name, city);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const dm = (dmIdx >= 0 ? cols[dmIdx] : '')?.trim() || 'Director / Owner';
+    const category = (catIdx >= 0 ? cols[catIdx] : '')?.trim() || 'Industrial Manufacturing';
+    const address = (addrIdx >= 0 ? cols[addrIdx] : '')?.trim() || `${city} GIDC Industrial Estate`;
+    const rawWeb = (webUrlIdx >= 0 ? cols[webUrlIdx] : '')?.trim() || '';
+    const isNoWebText = rawWeb.toLowerCase().includes('no web') || rawWeb.toLowerCase() === 'no' || rawWeb.toLowerCase() === 'none';
+    const websiteUrl = isNoWebText ? null : normalizeUrl(rawWeb);
+    const status = (statusIdx >= 0 ? cols[statusIdx] : '')?.trim() || 'New Lead';
+    const notes = (notesIdx >= 0 ? cols[notesIdx] : '')?.trim() || '';
+
+    const hashBase = `${name}_${city}_${phone}_${i}`;
+    let hash = 0;
+    for (let c = 0; c < hashBase.length; c++) {
+      hash = ((hash << 5) - hash) + hashBase.charCodeAt(c);
+      hash |= 0;
+    }
+    const shortHash = Math.abs(hash).toString(36).toUpperCase().slice(0, 6);
+    const prefix = sourceLabel === 'gsheet' ? 'GSHEET' : 'IMP';
+    const cityCode = city.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X');
+
+    parsed.push({
+      id: `${prefix}-${cityCode}-${shortHash}`,
+      name,
+      phone,
+      city,
+      state: 'Gujarat',
+      dm,
+      category,
+      address,
+      website: websiteUrl ? 'Active Website' : 'No Web Presence (High Opportunity)',
+      websiteUrl,
+      googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${address} ${city}`)}`,
+      type: 'B2B',
+      zone: `${city} GIDC`,
+      stage: status,
+      status,
+      notes,
+      priority: !websiteUrl ? 'Hot' : 'Warm',
+      webCost: websiteUrl ? 20000 : 35000,
+      mrr: 4500,
+      dateAdded: `${dateStr} 08:30 AM`,
+      batchDate: dateStr,
+      isNewToday: true,
+      isRealImported: true,
+      googleVerified: Boolean(phone),
+      sourceType: sourceLabel,
+    });
+  }
+
+  return parsed;
+}
+
+export async function syncLeadsFromGoogleSheet(rawUrl) {
+  const candidateUrls = buildGoogleSheetCsvUrls(rawUrl);
+  if (candidateUrls.length === 0) {
+    return { success: false, error: 'Please paste a valid Google Sheet link or Published CSV URL.' };
+  }
+
+  let csvText = '';
+  let lastError = '';
+
+  for (const url of candidateUrls) {
+    try {
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) {
+        lastError = `HTTP ${resp.status}: Check that the Google Sheet is shared as "Anyone with the link" or published as CSV.`;
+        continue;
+      }
+      const text = await resp.text();
+      if (text.trim().toLowerCase().startsWith('<!doctype html') || text.trim().toLowerCase().startsWith('<html')) {
+        lastError = 'Google returned a login/HTML page instead of CSV. Please set Share → "Anyone with the link (Viewer)" or File → Share → Publish to web → CSV.';
+        continue;
+      }
+      if (text.trim().length > 0) {
+        csvText = text;
+        break;
+      }
+    } catch (err) {
+      lastError = err.message || 'Network/CORS blocked. Try File → Share → Publish to web → CSV format.';
+    }
+  }
+
+  if (!csvText) {
+    return { success: false, error: lastError || 'Could not load CSV from that Google Sheet URL.' };
+  }
+
+  const parsed = parseCsvToLeads(csvText, 'gsheet');
+  if (parsed.length === 0) {
+    return { success: false, error: 'Connected to Google Sheet, but found 0 lead rows. Make sure Row 1 has headers like: Company Name, Phone, City, Decision Maker, Category, Address, Website.' };
+  }
+
+  saveSheetUrl(rawUrl);
+  return {
+    success: true,
+    data: parsed,
+    count: parsed.length,
+    withPhoneCount: parsed.filter(l => Boolean(l.phone)).length,
+    source: 'Google Sheets Live Sync',
+  };
 }
 
 // ============================================================
@@ -182,7 +417,7 @@ export async function fetchRealLeadsFromGooglePlaces(cityName, stateName = 'Guja
   const mappedLeads = allPlaces.map((place, idx) => {
     const rawName = place.displayName?.text || 'Industrial Enterprise';
     const address = place.formattedAddress || `${cityName} Industrial Area, GIDC`;
-    const phone = place.nationalPhoneNumber || place.internationalPhoneNumber || 'To be verified';
+    const phone = cleanPhoneValue(place.nationalPhoneNumber || place.internationalPhoneNumber || '');
     const hasWebsite = Boolean(place.websiteUri);
     const rating = place.rating || null;
     const reviewCount = place.userRatingCount || 0;
@@ -275,18 +510,17 @@ export async function fetchRealLeadsFromGooglePlaces(cityName, stateName = 'Guja
     };
   });
 
-  // Save new leads into persistent storage
+  // Save new leads into persistent storage (dedup by ID + normalized name/city)
   const currentLeads = getStoredLeads();
-  const existingIds = new Set(currentLeads.map(l => l.id));
-  const trulyNew = mappedLeads.filter(l => !existingIds.has(l.id));
-  const updated = [...trulyNew, ...currentLeads];
-  saveStoredLeads(updated);
+  const { trulyNew, merged } = mergeUniqueLeads(currentLeads, mappedLeads);
+  saveStoredLeads(merged);
 
   return {
     success: true,
     data: mappedLeads,
     count: mappedLeads.length,
     newCount: trulyNew.length,
+    withPhoneCount: mappedLeads.filter(l => Boolean(l.phone)).length,
     source: 'Google Places API (New)',
   };
 }
@@ -328,18 +562,26 @@ export const apiService = {
     const cityCode = (newLeadData.city || 'SUR').slice(0, 3).toUpperCase();
     const newId = `LEAD-API-${cityCode}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const cleanPhone = cleanPhoneValue(newLeadData.phone);
+    const cleanWebUrl = normalizeUrl(newLeadData.websiteUrl);
+    const cityVal = newLeadData.city || 'Surat';
+    const addressVal = newLeadData.address || `${cityVal}, Gujarat`;
+    const nameVal = newLeadData.name || 'Untitled Enterprise';
+
     const lead = {
       id: newId,
-      name: newLeadData.name || 'Untitled Enterprise',
+      name: nameVal,
       type: newLeadData.type || 'GIDC Unit',
       category: newLeadData.category || 'General Industrial',
-      city: newLeadData.city || 'Surat',
+      city: cityVal,
       state: newLeadData.state || 'Gujarat',
-      zone: newLeadData.zone || `${newLeadData.city} GIDC`,
-      address: newLeadData.address || `${newLeadData.city}, Gujarat`,
+      zone: newLeadData.zone || `${cityVal} GIDC`,
+      address: addressVal,
       dm: newLeadData.dm || 'Managing Director',
-      phone: newLeadData.phone || '+91 98000 00000',
-      website: newLeadData.website || 'No Web Presence (High Opportunity)',
+      phone: cleanPhone,
+      website: cleanWebUrl ? 'Active Website' : (newLeadData.website || 'No Web Presence (High Opportunity)'),
+      websiteUrl: cleanWebUrl,
+      googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nameVal} ${addressVal}`)}`,
       stage: newLeadData.stage || 'Prospect Identified',
       priority: newLeadData.priority || 'Hot',
       webCost: Number(newLeadData.webCost) || 25000,
@@ -347,6 +589,8 @@ export const apiService = {
       dateAdded: `${new Date().toISOString().slice(0, 10)} 08:30 AM`,
       batchDate: new Date().toISOString().slice(0, 10),
       isNewToday: true,
+      isRealImported: true,
+      googleVerified: Boolean(cleanPhone && newLeadData.googleVerified !== false),
     };
 
     leads.unshift(lead);
@@ -374,11 +618,9 @@ export const apiService = {
   },
 
   // Primary live scan method: Google Places if key exists, Overpass as fallback
-  async scanCityOverpassLive(cityName = 'Surat') {
+  async scanCityOverpassLive(cityName = 'Surat', stateName = 'Gujarat') {
     const hasKey = Boolean(getGoogleApiKey());
     if (hasKey) {
-      // Find state for this city
-      const stateName = 'Gujarat';
       const result = await fetchRealLeadsFromGooglePlaces(cityName, stateName);
       if (result.success) {
         return result;
@@ -386,10 +628,10 @@ export const apiService = {
       console.warn('Google Places search failed, falling back to OSM:', result.error);
     }
 
-    // Overpass OSM Harvester as fallback
+    // Overpass OSM Harvester as free fallback
     const coords = CITY_COORDS[cityName] || { lat: 21.1702, lng: 72.8311 };
-    const radius = 10000;
-    const overpassQuery = `[out:json][timeout:25];(node["industrial"](around:${radius},${coords.lat},${coords.lng});way["industrial"](around:${radius},${coords.lat},${coords.lng});node["craft"](around:${radius},${coords.lat},${coords.lng});node["shop"="wholesale"](around:${radius},${coords.lat},${coords.lng}););out tags center 15;`;
+    const radius = 15000;
+    const overpassQuery = `[out:json][timeout:25];(node["industrial"]["name"](around:${radius},${coords.lat},${coords.lng});way["industrial"]["name"](around:${radius},${coords.lat},${coords.lng});node["man_made"="works"]["name"](around:${radius},${coords.lat},${coords.lng});way["man_made"="works"]["name"](around:${radius},${coords.lat},${coords.lng});node["craft"]["name"](around:${radius},${coords.lat},${coords.lng});node["office"="company"]["name"](around:${radius},${coords.lat},${coords.lng});node["shop"="wholesale"]["name"](around:${radius},${coords.lat},${coords.lng}););out tags center 40;`;
 
     const endpoints = [
       'https://overpass-api.de/api/interpreter',
@@ -417,63 +659,109 @@ export const apiService = {
     }
 
     if (elements.length > 0) {
-      const cityCode = cityName.slice(0, 3).toUpperCase();
+      const cityCode = cityName.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X');
       const dateStr = new Date().toISOString().slice(0, 10);
-      const isRaj = false;
 
-      const harvested = elements.slice(0, 10).map((elem, idx) => {
+      // Prioritize real entries that publicly list phone numbers or websites
+      const ranked = [...elements].sort((a, b) => {
+        const aPhone = Boolean(a.tags?.phone || a.tags?.['contact:phone'] || a.tags?.['contact:mobile']) ? 2 : 0;
+        const bPhone = Boolean(b.tags?.phone || b.tags?.['contact:phone'] || b.tags?.['contact:mobile']) ? 2 : 0;
+        const aWeb = Boolean(a.tags?.website || a.tags?.['contact:website']) ? 1 : 0;
+        const bWeb = Boolean(b.tags?.website || b.tags?.['contact:website']) ? 1 : 0;
+        return (bPhone + bWeb) - (aPhone + aWeb);
+      });
+
+      const seenBatch = new Set();
+      const harvested = [];
+
+      for (const elem of ranked) {
+        if (harvested.length >= 20) break;
         const tags = elem.tags || {};
-        const companyName = tags.name || tags['operator'] || `${cityName} Enterprise Unit #${idx + 1}`;
-        const phone = tags['phone'] || tags['contact:phone'] || tags['contact:mobile'] || 'To be verified';
-        const website = tags['website'] || tags['contact:website'] ? 'Active Website' : 'No Web Presence (High Opportunity)';
-        const addrStreet = tags['addr:street'] || tags['addr:suburb'] || `${cityName} GIDC Industrial Area`;
-        const addrHno = tags['addr:housenumber'] ? `Plot ${tags['addr:housenumber']}, ` : '';
+        const companyName = (tags.name || tags['operator'] || '').trim();
+        if (!companyName) continue;
 
-        return {
-          id: `OSM-${cityCode}-${Math.floor(1000 + Math.random() * 9000)}`,
+        const batchKey = normalizeLeadKey(companyName, cityName);
+        if (seenBatch.has(batchKey)) continue;
+        seenBatch.add(batchKey);
+
+        const phone = cleanPhoneValue(tags['phone'] || tags['contact:phone'] || tags['contact:mobile'] || '');
+        const websiteUrl = normalizeUrl(tags['website'] || tags['contact:website'] || '');
+        const website = websiteUrl ? 'Active Website' : 'No Web Presence (High Opportunity)';
+        const addrStreet = tags['addr:street'] || tags['addr:suburb'] || tags['addr:district'] || `${cityName} GIDC Industrial Area`;
+        const addrHno = tags['addr:housenumber'] ? `Plot ${tags['addr:housenumber']}, ` : '';
+        const address = `${addrHno}${addrStreet}, ${cityName}`;
+
+        const nameLower = companyName.toLowerCase();
+        let category = 'Industrial Manufacturing';
+        if (tags['industrial'] === 'textile' || nameLower.includes('textile') || nameLower.includes('fabric') || nameLower.includes('silk')) {
+          category = 'Textiles & Weaving';
+        } else if (tags['industrial'] === 'chemical' || nameLower.includes('chem') || nameLower.includes('pharma')) {
+          category = 'Chemical & Pharma';
+        } else if (nameLower.includes('ceramic') || nameLower.includes('tile')) {
+          category = 'Ceramics & Sanitaryware';
+        } else if (nameLower.includes('pump') || nameLower.includes('eng') || nameLower.includes('machine')) {
+          category = 'Engineering & Machinery';
+        } else if (nameLower.includes('diamond') || nameLower.includes('jewel')) {
+          category = 'Diamond & Gems Processing';
+        }
+
+        const lat = elem.lat ?? elem.center?.lat;
+        const lon = elem.lon ?? elem.center?.lon;
+        const googleMapsUrl = (lat && lon)
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${companyName} ${cityName}`)}`
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${companyName} ${address}`)}`;
+
+        harvested.push({
+          id: `OSM-${cityCode}-${elem.id || Math.floor(1000 + Math.random() * 9000)}`,
           name: companyName,
-          type: tags['industrial'] ? `${tags['industrial'].toUpperCase()} Unit` : 'Commercial Enterprise',
-          category: tags['industrial'] === 'textile' ? 'Textiles & Weaving' : (tags['industrial'] === 'chemical' ? 'Chemical & Pharma' : 'Industrial Manufacturing'),
+          type: tags['industrial'] ? `${tags['industrial'].toUpperCase()} Unit` : (tags['office'] === 'company' ? 'Company' : 'Industrial Unit'),
+          category,
           city: cityName,
-          state: 'Gujarat',
+          state: stateName,
           zone: `${cityName} Industrial Corridor`,
-          address: `${addrHno}${addrStreet}, ${cityName}`,
+          address,
           dm: 'Managing Director / Owner',
           phone,
           website,
+          websiteUrl,
+          googleMapsUrl,
           stage: 'Prospect Identified',
-          priority: website.includes('No Web') ? 'Hot' : 'Warm',
-          webCost: website.includes('No Web') ? 28000 : 18000,
+          priority: !websiteUrl ? 'Hot' : 'Warm',
+          webCost: !websiteUrl ? 28000 : 18000,
           mrr: 3500,
           dateAdded: `${dateStr} 08:30 AM`,
           batchDate: dateStr,
           isNewToday: true,
+          googleVerified: false,
+          sourceType: 'osm',
           osmId: elem.id,
+        });
+      }
+
+      if (harvested.length > 0) {
+        const currentLeads = getStoredLeads();
+        const { trulyNew, merged } = mergeUniqueLeads(currentLeads, harvested);
+        saveStoredLeads(merged);
+
+        return {
+          success: true,
+          data: harvested,
+          count: harvested.length,
+          newCount: trulyNew.length,
+          withPhoneCount: harvested.filter(l => Boolean(l.phone)).length,
+          source: 'OpenStreetMap Live Overpass Engine',
         };
-      });
-
-      const currentLeads = getStoredLeads();
-      const existingNames = new Set(currentLeads.map(l => l.name.toLowerCase()));
-      const trulyNew = harvested.filter(l => !existingNames.has(l.name.toLowerCase()));
-      const updated = [...trulyNew, ...currentLeads];
-      saveStoredLeads(updated);
-
-      return {
-        success: true,
-        data: harvested,
-        count: harvested.length,
-        newCount: trulyNew.length,
-        source: 'OpenStreetMap Live Overpass Engine',
-      };
+      }
     }
 
     // No fake synthesized leads. Return transparent message to user.
     return {
       success: false,
-      error: `Live scan found 0 listings for ${cityName}. Please enter a valid Google Places API Key with Billing enabled in '⚡ Real Google Leads' or import verified leads via CSV.`,
+      error: `Live scan found 0 listings for ${cityName}. Add a Google Places API Key with Billing enabled, sync a Google Sheet, or import verified leads via CSV.`,
       data: [],
       count: 0,
       newCount: 0,
+      withPhoneCount: 0,
     };
   },
 
@@ -490,11 +778,9 @@ export const apiService = {
   importLeads(newLeads = []) {
     if (!Array.isArray(newLeads) || newLeads.length === 0) return [];
     const currentLeads = getStoredLeads();
-    const existingIds = new Set(currentLeads.map(l => l.id));
-    const trulyNew = newLeads.filter(l => !existingIds.has(l.id));
-    const updated = [...trulyNew, ...currentLeads];
-    saveStoredLeads(updated);
-    return updated;
+    const { merged } = mergeUniqueLeads(currentLeads, newLeads);
+    saveStoredLeads(merged);
+    return merged;
   },
 
   async checkHealth() {

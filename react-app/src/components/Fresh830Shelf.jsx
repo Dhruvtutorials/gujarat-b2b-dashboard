@@ -1,68 +1,71 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Clock, 
   MapPin, 
   Navigation, 
   MessageCircle, 
-  UserCheck, 
-  IndianRupee
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 export default function Fresh830Shelf({ freshLeads, onOpenPitch, onNavigateMap, theme = 'dark' }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
   if (!freshLeads || freshLeads.length === 0) return null;
 
   const isDark = theme === 'dark';
 
   return (
-    <div className={`w-full mb-4 sm:mb-6 border-2 rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-2xl relative overflow-hidden backdrop-blur-2xl transition-colors ${
+    <div className={`w-full mb-3.5 sm:mb-4 border rounded-2xl transition-all relative overflow-hidden ${
       isDark 
-        ? 'bg-gradient-to-r from-amber-950/30 via-slate-900/90 to-blue-950/30 border-amber-500/40 text-slate-100 shadow-amber-500/10' 
-        : 'bg-gradient-to-r from-amber-50/80 via-white to-blue-50/80 border-amber-400 text-slate-900 shadow-lg'
+        ? 'bg-[#0b1120]/90 border-amber-500/25 text-slate-100' 
+        : 'bg-white border-amber-300/80 text-slate-900 shadow-sm'
     }`}>
-      
-      {/* Ambient background glows */}
-      <div className="absolute -top-12 -right-12 w-64 h-64 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-12 -left-12 w-64 h-64 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header bar */}
-      <div className={`relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-4 border-b ${
-        isDark ? 'border-amber-500/20' : 'border-amber-200'
-      }`}>
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-500 shadow-lg shadow-amber-500/20">
-            <Clock className="w-6 h-6 animate-pulse" />
+      {/* Slim Executive Collapsible Header Bar */}
+      <button
+        type="button"
+        onClick={() => setIsExpanded(!isExpanded)}
+        className={`w-full px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3 text-left transition-colors ${
+          isDark ? 'hover:bg-amber-500/5' : 'hover:bg-amber-50/70'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <Clock className="w-3.5 h-3.5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className={`text-base lg:text-lg font-black tracking-tight flex items-center gap-2 ${
-                isDark ? 'text-white' : 'text-slate-900'
-              }`}>
-                <span>🌅 TODAY'S 08:30 AM FRESH LEAD INFLOW</span>
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-md shadow-amber-500/40">
-                ACTIVE BATCH
-              </span>
-            </div>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-amber-200/80' : 'text-amber-800'}`}>
-              High-priority accounts scanned at 08:30 AM today • Physical factory & office addresses ready for in-person corridor visits.
-            </p>
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span className={`text-xs sm:text-sm font-bold tracking-tight truncate ${
+              isDark ? 'text-white' : 'text-slate-900'
+            }`}>
+              Fresh Batch (08:30 AM)
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-mono font-bold tabular-nums">
+              {freshLeads.length} leads
+            </span>
+            <span className={`hidden md:inline text-[11px] truncate ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}>
+              • Priority accounts ready for quick outreach & meeting visits
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-center shrink-0">
-          <span className={`text-xs font-mono px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 shadow-inner border ${
-            isDark 
-              ? 'text-amber-300 bg-amber-500/15 border-amber-500/30' 
-              : 'text-amber-900 bg-amber-100 border-amber-300'
-          }`}>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span>Today, 08:30 AM IST</span>
-          </span>
-        </div>
-      </div>
+        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg border shrink-0 transition-colors ${
+          isDark 
+            ? 'bg-slate-900/80 border-slate-800 text-slate-300' 
+            : 'bg-slate-50 border-slate-200 text-slate-700'
+        }`}>
+          <span>{isExpanded ? 'Hide Cards' : 'Show Cards'}</span>
+          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </span>
+      </button>
 
-      {/* Cards Grid */}
-      <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* Expandable Cards Grid */}
+      {isExpanded && (
+        <div className={`px-3.5 sm:px-4 pb-4 pt-3 border-t ${
+          isDark ? 'border-slate-800/80' : 'border-slate-200/80'
+        }`}>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[540px] overflow-y-auto pr-1">
         {freshLeads.map((lead) => (
           <div
             key={lead.id}
@@ -166,8 +169,9 @@ export default function Fresh830Shelf({ freshLeads, onOpenPitch, onNavigateMap, 
             </div>
           </div>
         ))}
-      </div>
-
+          </div>
+        </div>
+      )}
     </div>
   );
 }

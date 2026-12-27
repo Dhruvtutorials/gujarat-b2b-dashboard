@@ -344,7 +344,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen flex flex-col font-sans transition-colors w-full overflow-x-hidden antialiased ${
-      isDark ? 'bg-[#070a13] text-slate-100' : 'bg-slate-100 text-slate-900'
+      isDark ? 'app-mesh-dark text-slate-100' : 'app-mesh-light text-slate-900'
     }`}>
       
       {/* 1. Ultra-Wide Top Navigation Bar with White/Dark Button */}
@@ -425,18 +425,18 @@ export default function App() {
           
           {/* Quick Filter Pills Row */}
           <div className="w-full flex items-center justify-between gap-2 sm:gap-3 overflow-x-auto pb-2.5 mb-2 no-scrollbar touch-pan-x scroll-smooth">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => handleResetFilters()}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border tabular-nums ${
                   selectedState === 'all' && selectedCity === 'all' && activeBatch === 'all' && selectedType === 'all' && selectedPriority === 'all' && selectedWebStatus === 'all'
-                    ? 'bg-blue-600 text-white border-blue-400 shadow-md shadow-blue-600/30'
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/25'
                     : isDark 
-                      ? 'bg-slate-900/80 text-slate-300 border-slate-800 hover:bg-slate-800' 
+                      ? 'bg-slate-900/70 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white' 
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                All Belt ({allLeads.length})
+                All Leads ({allLeads.length})
               </button>
 
               <button
@@ -444,101 +444,99 @@ export default function App() {
                   setSelectedState(selectedState === 'Gujarat' ? 'all' : 'Gujarat');
                   setSelectedCity('all');
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border tabular-nums ${
                   selectedState === 'Gujarat'
-                    ? 'bg-blue-600 text-white border-blue-400 shadow-md shadow-blue-600/30'
+                    ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-600/25'
                     : isDark
-                      ? 'bg-blue-500/10 text-blue-300 border-blue-500/30 hover:bg-blue-500/20'
-                      : 'bg-blue-50 text-blue-800 border-blue-300 hover:bg-blue-100'
+                      ? 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-blue-500/40 hover:text-blue-300'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50'
                 }`}
               >
-                <span>🦁 Gujarat ({allLeads.filter(l => l.state === 'Gujarat').length})</span>
+                <span>Gujarat ({allLeads.filter(l => l.state === 'Gujarat').length})</span>
               </button>
-
-
 
               <button
                 onClick={() => setActiveBatch(activeBatch === 'today' ? 'all' : 'today')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border tabular-nums ${
                   activeBatch === 'today'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md shadow-amber-500/30'
+                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
                     : isDark
-                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
-                      : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                      ? 'bg-slate-900/70 text-amber-300/90 border-slate-800 hover:border-amber-500/40'
+                      : 'bg-white text-amber-700 border-slate-200 hover:bg-amber-50'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />
-                <span>🌅 08:30 AM Fresh ({freshLeadsToday.length})</span>
+                <span>Fresh ({freshLeadsToday.length})</span>
               </button>
 
               <button
                 onClick={() => setSelectedPriority(selectedPriority === 'Hot' ? 'all' : 'Hot')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                   selectedPriority === 'Hot'
-                    ? 'bg-rose-600 text-white border-rose-400 shadow-md shadow-rose-600/30'
+                    ? 'bg-rose-600 text-white border-rose-500 shadow-sm'
                     : isDark
-                      ? 'bg-rose-500/10 text-rose-300 border-rose-500/30 hover:bg-rose-500/20'
-                      : 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
+                      ? 'bg-slate-900/70 text-rose-300/90 border-slate-800 hover:border-rose-500/40'
+                      : 'bg-white text-rose-700 border-slate-200 hover:bg-rose-50'
                 }`}
               >
-                <Flame className="w-3.5 h-3.5 text-rose-500" />
+                <Flame className="w-3.5 h-3.5" />
                 <span>Hot Deals</span>
               </button>
 
               <button
                 onClick={() => setSelectedWebStatus(selectedWebStatus === 'No Website' ? 'all' : 'No Website')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                   selectedWebStatus === 'No Website'
-                    ? 'bg-cyan-600 text-white border-cyan-400 shadow-md shadow-cyan-600/30'
+                    ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
                     : isDark
-                      ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30 hover:bg-cyan-500/20'
-                      : 'bg-cyan-50 text-cyan-800 border-cyan-300 hover:bg-cyan-100'
+                      ? 'bg-slate-900/70 text-cyan-300/90 border-slate-800 hover:border-cyan-500/40'
+                      : 'bg-white text-cyan-700 border-slate-200 hover:bg-cyan-50'
                 }`}
               >
-                <Globe2 className="w-3.5 h-3.5 text-cyan-500" />
+                <Globe2 className="w-3.5 h-3.5" />
                 <span>Zero Website</span>
               </button>
 
               <button
                 onClick={() => setSelectedType(selectedType === 'B2B' ? 'all' : 'B2B')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                   selectedType === 'B2B'
-                    ? 'bg-indigo-600 text-white border-indigo-400 shadow-md shadow-indigo-600/30'
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
                     : isDark
-                      ? 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/20'
-                      : 'bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100'
+                      ? 'bg-slate-900/70 text-indigo-300/90 border-slate-800 hover:border-indigo-500/40'
+                      : 'bg-white text-indigo-700 border-slate-200 hover:bg-indigo-50'
                 }`}
               >
-                <Building2 className="w-3.5 h-3.5 text-indigo-500" />
-                <span>B2B Industrial</span>
+                <Building2 className="w-3.5 h-3.5" />
+                <span>B2B</span>
               </button>
             </div>
 
             {/* View Selector: Table vs Analytics */}
             <div className={`flex items-center gap-1 p-1 rounded-xl border shrink-0 ${
-              isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+              isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
             }`}>
               <button
                 onClick={() => setActiveMainTab('table')}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                   activeMainTab === 'table'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <TableIcon className="w-3.5 h-3.5" />
-                <span>Leads Table</span>
+                <span>Leads</span>
               </button>
               <button
                 onClick={() => setActiveMainTab('analytics')}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                   activeMainTab === 'analytics'
                     ? 'bg-blue-600 text-white shadow-sm'
                     : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
-                <span>Analytics Charts</span>
+                <span>Analytics</span>
               </button>
             </div>
           </div>
@@ -639,12 +637,12 @@ export default function App() {
       </div>
 
       {/* Footer */}
-      <footer className={`mt-auto border-t py-4 px-4 text-center text-xs w-full transition-colors ${
-        isDark ? 'border-slate-800/80 bg-[#050811] text-slate-500' : 'border-slate-200 bg-white text-slate-500'
+      <footer className={`mt-auto border-t py-3.5 px-4 text-xs w-full transition-colors ${
+        isDark ? 'border-slate-800/70 bg-[#050811]/90 text-slate-500' : 'border-slate-200 bg-white text-slate-500'
       }`}>
-        <div className="flex flex-col sm:flex-row items-center justify-between max-w-full px-4 gap-2 text-[11px]">
-          <span>Gujarat Golden Industrial Corridor B2B Prospecting Engine (Vapi to Morbi) • Live API & Overpass Harvester</span>
-          <span>Vapi ➔ Surat ➔ Vadodara ➔ Ahmedabad ➔ Gandhinagar ➔ Rajkot ➔ Morbi (550 KM) • Passcode Protected (2002)</span>
+        <div className="flex flex-col sm:flex-row items-center justify-between max-w-full px-2 gap-1.5 text-[11px]">
+          <span>Gujarat Golden Industrial Corridor • B2B Prospecting CRM</span>
+          <span>Vapi → Surat → Vadodara → Ahmedabad → Rajkot → Morbi (550 KM)</span>
         </div>
       </footer>
 

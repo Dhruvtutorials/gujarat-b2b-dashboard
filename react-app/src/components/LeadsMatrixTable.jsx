@@ -144,8 +144,8 @@ export default function LeadsMatrixTable({
             : 'bg-gradient-to-r from-blue-50 via-white to-indigo-50 border-blue-300 text-slate-900'
         }`}>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400 shrink-0 shadow-lg shadow-blue-500/20">
-              <MapPin className="w-5 h-5 sm:w-6 sm:h-6 text-blue-500 animate-bounce" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
+              <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
             </div>
             <div>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -234,40 +234,16 @@ export default function LeadsMatrixTable({
               </button>
               <button
                 onClick={() => onSelectWebStatus('No Website')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   selectedWebStatus === 'No Website'
                     ? 'bg-rose-600 text-white shadow-sm'
                     : isDark ? 'text-rose-400/90 hover:text-rose-300' : 'text-rose-700 hover:text-rose-900'
                 }`}
                 title="Show leads with zero website"
               >
-                <span>❌ Zero-Web ({noWebCount})</span>
+                <span>Zero-Web ({noWebCount})</span>
               </button>
             </div>
-          )}
-
-          {/* Quick 10-City Harvester Button in Matrix Bar */}
-          {onOpenBulkHarvester && (
-            <button
-              onClick={onOpenBulkHarvester}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-blue-600 via-indigo-600 to-rose-600 text-white shadow-md shadow-indigo-600/20 hover:opacity-90"
-              title="Harvest 10 Cities at once"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              <span>10-City Harvest</span>
-            </button>
-          )}
-
-          {/* 360° Digital Marketing Packages Trigger */}
-          {onOpenPackages && (
-            <button
-              onClick={() => onOpenPackages(null)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-md shadow-purple-600/20 hover:opacity-90"
-              title="360° Digital Marketing & Meta Ads Packages"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-300" />
-              <span>360° Packages</span>
-            </button>
           )}
         </div>
 

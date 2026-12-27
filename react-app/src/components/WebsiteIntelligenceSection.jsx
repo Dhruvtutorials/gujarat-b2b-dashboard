@@ -42,29 +42,38 @@ export default function WebsiteIntelligenceSection({
   const noWebPipeline = noWebLeads.reduce((acc, l) => acc + (l.webCost || 0), 0);
   const noWebMrr = noWebLeads.reduce((acc, l) => acc + (l.mrr || 0), 0);
 
+  const redesignPct = totalLeads > 0 ? Math.round((redesignCount / totalLeads) * 100) : 0;
+  const noWebPct = totalLeads > 0 ? Math.round((noWebCount / totalLeads) * 100) : 0;
+
   return (
-    <div className={`w-full rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 mb-4 sm:mb-6 border transition-all ${
+    <div className={`w-full rounded-2xl p-3.5 sm:p-4 mb-3.5 sm:mb-4 border transition-all ${
       isDark 
-        ? 'bg-gradient-to-b from-[#0c1324] to-[#070b14] border-slate-800 text-slate-100 shadow-xl' 
-        : 'bg-white border-slate-200 text-slate-900 shadow-lg'
+        ? 'bg-[#0b1120]/90 border-slate-800/80 text-slate-100 shadow-[0_8px_30px_rgba(0,0,0,0.25)]' 
+        : 'bg-white border-slate-200/90 text-slate-900 shadow-[0_4px_20px_rgba(15,23,42,0.04)]'
     }`}>
       
       {/* Header with Title & Quick Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 mb-3.5 border-b border-slate-800/80">
+      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 mb-3 border-b ${
+        isDark ? 'border-slate-800/80' : 'border-slate-100'
+      }`}>
         <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
+              isDark ? 'bg-cyan-500/10 border-cyan-500/25 text-cyan-400' : 'bg-cyan-50 border-cyan-200 text-cyan-600'
+            }`}>
               <Globe2 className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-black tracking-tight flex items-center gap-2">
-                <span>Website Intelligence & Redesign Split</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-bold">
-                  {totalLeads} Accounts Verified
+              <h3 className="text-sm font-extrabold tracking-tight flex items-center gap-2 flex-wrap">
+                <span>Website Opportunity Split</span>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border font-semibold tabular-nums ${
+                  isDark ? 'bg-slate-800/80 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}>
+                  {totalLeads} accounts
                 </span>
               </h3>
-              <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Turant pata karein kiske paas purani website hai (Redesign target) aur kiske paas zero website hai (New Portal target).
+              <p className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Click either segment to filter Redesign vs Zero-Website prospects instantly.
               </p>
             </div>
           </div>
@@ -76,9 +85,9 @@ export default function WebsiteIntelligenceSection({
         }`}>
           <button
             onClick={() => onSelectWebStatus('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all tabular-nums ${
               selectedWebStatus === 'all'
-                ? 'bg-blue-600 text-white shadow-md'
+                ? 'bg-blue-600 text-white shadow-sm'
                 : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -87,9 +96,9 @@ export default function WebsiteIntelligenceSection({
 
           <button
             onClick={() => onSelectWebStatus('Needs Redesign')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all tabular-nums ${
               selectedWebStatus === 'Needs Redesign'
-                ? 'bg-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/30'
+                ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
                 : isDark ? 'text-amber-400/90 hover:text-amber-300' : 'text-amber-700 hover:text-amber-900'
             }`}
           >
@@ -99,14 +108,30 @@ export default function WebsiteIntelligenceSection({
 
           <button
             onClick={() => onSelectWebStatus('No Website')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all tabular-nums ${
               selectedWebStatus === 'No Website'
-                ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                ? 'bg-rose-600 text-white shadow-sm'
                 : isDark ? 'text-rose-400/90 hover:text-rose-300' : 'text-rose-700 hover:text-rose-900'
             }`}
           >
-            <span>❌ Zero-Web ({noWebCount})</span>
+            <span>Zero-Web ({noWebCount})</span>
           </button>
+        </div>
+      </div>
+
+      {/* Sleek Visual Ratio Bar */}
+      <div className="mb-3">
+        <div className={`h-1.5 w-full rounded-full overflow-hidden flex ${isDark ? 'bg-slate-800/80' : 'bg-slate-100'}`}>
+          <div
+            className="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-500"
+            style={{ width: `${redesignPct}%` }}
+            title={`Needs Redesign: ${redesignPct}%`}
+          />
+          <div
+            className="h-full bg-gradient-to-r from-rose-500 to-cyan-500 transition-all duration-500"
+            style={{ width: `${noWebPct}%` }}
+            title={`Zero Website: ${noWebPct}%`}
+          />
         </div>
       </div>
 

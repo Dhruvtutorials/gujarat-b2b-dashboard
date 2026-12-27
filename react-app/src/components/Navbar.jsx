@@ -109,7 +109,7 @@ export default function Navbar({
                 }`}>
                   Gujarat B2B Corridor
                 </h1>
-                <span className={`hidden xs:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold tabular-nums border ${
+                <span className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold tabular-nums border ${
                   isDark
                     ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'

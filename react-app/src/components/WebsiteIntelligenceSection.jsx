@@ -188,20 +188,30 @@ export default function WebsiteIntelligenceSection({
             <span className="font-semibold text-amber-400">Inke paas already website hai:</span> Lekin purani 2012-2015 era ki HTML/PHP site hai, mobile par khulti nahi aur modern catalog nahi hai. Inhe <strong>"Website Redesign & Mobile Catalog"</strong> pitch karein.
           </p>
 
-          {/* Quick Domain Samples & Action */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
+          {/* Live Domain Samples & Action */}
+          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t text-xs ${
+            isDark ? 'border-slate-800/80' : 'border-slate-200'
+          }`}>
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] text-slate-400 font-mono">Sample Domains:</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                laxmidiamondtools.com
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 hidden sm:inline">
-                varabridal.in
-              </span>
+              <span className="text-[10px] text-slate-400 font-mono">Live Sites:</span>
+              {redesignLeads
+                .filter(l => Boolean(l.websiteUrl && l.websiteUrl.trim()))
+                .slice(0, 2)
+                .map((l) => {
+                  const host = l.websiteUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+                  return (
+                    <span key={l.id} className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                      {host}
+                    </span>
+                  );
+                })}
+              {redesignLeads.filter(l => Boolean(l.websiteUrl && l.websiteUrl.trim())).length === 0 && (
+                <span className="text-[10px] font-mono text-slate-500">None in current filter</span>
+              )}
             </div>
             
-            <span className="text-xs font-bold text-amber-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-              <span>{selectedWebStatus === 'Needs Redesign' ? 'Clear Filter ✕' : 'View All 30 Redesign Leads →'}</span>
+            <span className="text-xs font-bold text-amber-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform shrink-0">
+              <span>{selectedWebStatus === 'Needs Redesign' ? 'Clear Filter ✕' : `View All ${redesignCount} Redesign Leads →`}</span>
             </span>
           </div>
         </div>
@@ -257,16 +267,18 @@ export default function WebsiteIntelligenceSection({
           </p>
 
           {/* Opportunity info & Action */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
+          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t text-xs ${
+            isDark ? 'border-slate-800/80' : 'border-slate-200'
+          }`}>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] text-slate-400 font-mono">Opportunity:</span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
-                100% Uncaptured Market
+                Direct First-Portal Pitch
               </span>
             </div>
             
-            <span className="text-xs font-bold text-rose-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-              <span>{selectedWebStatus === 'No Website' ? 'Clear Filter ✕' : 'View All 46 Zero-Web Leads →'}</span>
+            <span className="text-xs font-bold text-rose-400 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform shrink-0">
+              <span>{selectedWebStatus === 'No Website' ? 'Clear Filter ✕' : `View All ${noWebCount} Zero-Web Leads →`}</span>
             </span>
           </div>
         </div>
